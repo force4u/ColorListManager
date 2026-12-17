@@ -6,8 +6,8 @@
 `~/Library/Colors` 内のカラーパレットファイル（`.clr`）を管理するための、小さな macOS アプリ。
 
 - バージョン: 1.0
-- バンドルID: `com.cocolog-nifty.quicktimer.ColorsManager`
-- ビルドすると `ColorsManager.app` ができる
+- バンドルID: `com.cocolog-nifty.quicktimer.ColorListManager`
+- ビルドすると `ColorListManager.app` ができる
 - ライセンス: CC0 1.0（パブリックドメイン）
 
 ---
