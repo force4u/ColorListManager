@@ -1,4 +1,5 @@
-# ColorsManager
+# ColorListManager
+
 
 English | [日本語](README.JA.md)
 
