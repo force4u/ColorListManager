@@ -6,8 +6,8 @@ English | [日本語](README.JA.md)
 A small macOS utility app to manage macOS Color List files (`.clr`) inside `~/Library/Colors`.
 
 - Version: 1.0
-- Bundle ID: `com.cocolog-nifty.quicktimer.ColorsManager`
-- Builds into `ColorsManager.app`
+- Bundle ID: `com.cocolog-nifty.quicktimer.ColorListManager`
+- Builds into `ColorListManager.app`
 - License: CC0 1.0 (Public Domain)
 
 ---
