@@ -98,6 +98,14 @@ final class ColorsManagerViewModel: ObservableObject {
         selection.subtract(targets.map(\.id))
         reload()
     }
+    
+    func openColorPicker() {
+        let panel = NSColorPanel.shared
+        panel.showsAlpha = true
+        panel.mode = .colorList
+        panel.orderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+    }
 
     func openColorsFolder() {
         ensureDirectoriesExist()
@@ -227,16 +235,21 @@ struct ContentView: View {
                 }
                 .disabled(viewModel.selection.isEmpty)
 
-                Button("ゴミ箱") {
+                Button("ゴミ箱へ入れる") {
                     viewModel.trashSelected()
                 }
                 .disabled(viewModel.selection.isEmpty)
-
+                
+                Button("カラーピッカーを起動") {
+                    viewModel.openColorPicker()
+                }
                 Spacer()
 
                 Button("フォルダを開く") {
                     viewModel.openColorsFolder()
                 }
+                
+
             }
             .padding(12)
 
