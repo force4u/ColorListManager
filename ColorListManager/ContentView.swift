@@ -1,18 +1,33 @@
 import SwiftUI
 import Combine
 import AppKit
+import ImageIO
 
 enum ColorPaletteStatus: String {
     case active = "稼働中"
     case stopped = "停止中"
 }
 
+enum PaletteFileKind: Hashable {
+    case clr
+    case tiff
+
+    var symbolName: String {
+        switch self {
+        case .clr:
+            return "swatchpalette.fill"
+        case .tiff:
+            return "paintpalette"
+        }
+    }
+}
+
 struct ColorPaletteItem: Identifiable, Hashable {
     let id: String
     let url: URL
     let name: String
+    let kind: PaletteFileKind
     let colorMode: String
-    let colorCount: Int
     let status: ColorPaletteStatus
 }
 
@@ -22,6 +37,7 @@ final class ColorsManagerViewModel: ObservableObject {
     @Published var selection: Set<ColorPaletteItem.ID> = []
 
     private let fileManager = FileManager.default
+    private let supportedExtensions: Set<String> = ["clr", "tiff", "tif"]
 
     private var activeDirURL: URL {
         fileManager.homeDirectoryForCurrentUser
@@ -98,7 +114,7 @@ final class ColorsManagerViewModel: ObservableObject {
         selection.subtract(targets.map(\.id))
         reload()
     }
-    
+
     func openColorPicker() {
         let panel = NSColorPanel.shared
         panel.showsAlpha = true
@@ -125,30 +141,40 @@ final class ColorsManagerViewModel: ObservableObject {
             return []
         }
 
-        return urls
-            .filter { $0.pathExtension.lowercased() == "clr" }
-            .map { url in
-                let info = inspectColorList(at: url)
-                return ColorPaletteItem(
-                    id: url.path,
-                    url: url,
-                    name: url.lastPathComponent,
-                    colorMode: info.mode,
-                    colorCount: info.count,
-                    status: status
-                )
+        return urls.compactMap { url in
+            let ext = url.pathExtension.lowercased()
+            guard supportedExtensions.contains(ext) else { return nil }
+
+            let kind: PaletteFileKind = (ext == "clr") ? .clr : .tiff
+            let modeText: String
+
+            switch kind {
+            case .clr:
+                modeText = inspectColorListMode(at: url)
+            case .tiff:
+                modeText = inspectTIFFColorMode(at: url)
             }
+
+            return ColorPaletteItem(
+                id: url.path,
+                url: url,
+                name: url.lastPathComponent,
+                kind: kind,
+                colorMode: modeText,
+                status: status
+            )
+        }
     }
 
-    private func inspectColorList(at url: URL) -> (mode: String, count: Int) {
+    private func inspectColorListMode(at url: URL) -> String {
         let listName = url.deletingPathExtension().lastPathComponent
         guard let colorList = NSColorList(name: listName, fromFile: url.path) else {
-            return ("-", 0)
+            return "-"
         }
 
         let keys = colorList.allKeys
         guard !keys.isEmpty else {
-            return ("-", 0)
+            return "-"
         }
 
         var modes = Set<String>()
@@ -157,16 +183,45 @@ final class ColorsManagerViewModel: ObservableObject {
             modes.insert(classifyColorSpace(color))
         }
 
-        let modeText: String
         if modes.isEmpty {
-            modeText = "-"
+            return "-"
         } else if modes.count == 1, let only = modes.first {
-            modeText = only
+            return only
         } else {
-            modeText = "混在 (\(modes.sorted().joined(separator: "/")))"
+            return "混在 (\(modes.sorted().joined(separator: "/")))"
+        }
+    }
+
+    private func inspectTIFFColorMode(at url: URL) -> String {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any] else {
+            return "-"
         }
 
-        return (modeText, keys.count)
+        if let rawModel = props[kCGImagePropertyColorModel],
+                   CFGetTypeID(rawModel as CFTypeRef) == CFStringGetTypeID() {
+                    let model = rawModel as! CFString
+                    switch model {
+                    case kCGImagePropertyColorModelRGB:
+                        return "RGB"
+                    case kCGImagePropertyColorModelCMYK:
+                        return "CMYK"
+                    case kCGImagePropertyColorModelGray:
+                        return "Gray"
+                    default:
+                        return model as String
+                    }
+                }
+
+        if let data = try? Data(contentsOf: url),
+                   let rep = NSBitmapImageRep(data: data) {
+                    let name = rep.colorSpaceName
+                    if name == .deviceCMYK { return "CMYK" }
+                    if name == .deviceRGB || name == .calibratedRGB { return "RGB" }
+                    if name == .deviceWhite || name == .calibratedWhite { return "Gray" }
+                }
+
+        return "-"
     }
 
     private func classifyColorSpace(_ color: NSColor) -> String {
@@ -239,7 +294,7 @@ struct ContentView: View {
                     viewModel.trashSelected()
                 }
                 .disabled(viewModel.selection.isEmpty)
-                
+
                 Button("カラーピッカーを起動") {
                     viewModel.openColorPicker()
                 }
@@ -248,8 +303,6 @@ struct ContentView: View {
                 Button("フォルダを開く") {
                     viewModel.openColorsFolder()
                 }
-                
-
             }
             .padding(12)
 
@@ -258,7 +311,7 @@ struct ContentView: View {
             List(selection: $viewModel.selection) {
                 ForEach(viewModel.items) { item in
                     HStack(spacing: 12) {
-                        Image(systemName: "swatchpalette.fill")
+                        Image(systemName: item.kind.symbolName)
                             .font(.system(size: 18))
                             .foregroundStyle(
                                 item.status == .active
@@ -275,11 +328,6 @@ struct ContentView: View {
                         Text(item.colorMode)
                             .foregroundStyle(.secondary)
                             .frame(width: 110, alignment: .trailing)
-
-                        Text("\(item.colorCount)色")
-                            .foregroundStyle(.secondary)
-                            .monospacedDigit()
-                            .frame(width: 68, alignment: .trailing)
 
                         Text(item.status.rawValue)
                             .foregroundStyle(item.status == .active ? .primary : .secondary)
